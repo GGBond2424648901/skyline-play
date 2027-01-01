@@ -1,0 +1,41 @@
+name: Publish Pages
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA256 of the release archive
+        required: true
+        type: string
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Fetch and verify release
+        env:
+          ASSET_URL: ${{ secrets.BUILD_URL }}
+          DIGEST: ${{ inputs.sha256 }}
+        run: |
+          set -eu
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test -n "$ASSET_URL"
+          curl -fsSL --proto '=https' --retry 3 --max-time 240 "$ASSET_URL" -o "$RUNNER_TEMP/site.zip"
+          echo "$DIGEST  $RUNNER_TEMP/site.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/site.zip" -d _site
+          test -f _site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: publish
